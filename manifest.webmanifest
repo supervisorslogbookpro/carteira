@@ -1,0 +1,15 @@
+{
+  "name": "Carteira de Investimentos",
+  "short_name": "Carteira",
+  "description": "Controle da carteira: renda fixa, renda variável, dólar, cripto e Life.",
+  "start_url": "./#total",
+  "scope": "./",
+  "display": "standalone",
+  "background_color": "#0E1726",
+  "theme_color": "#0E1726",
+  "lang": "pt-BR",
+  "icons": [
+    { "src": "icons/icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any maskable" },
+    { "src": "icons/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any maskable" }
+  ]
+}
