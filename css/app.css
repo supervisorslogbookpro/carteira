@@ -49,7 +49,7 @@ h2 { margin: 0; font-size: 15px; }
 button.linha { width: 100%; background: transparent; border-left: 0; border-right: 0; border-bottom: 0; color: inherit; text-align: left; cursor: pointer; }
 
 .abas { display: flex; gap: 6px; background: var(--card); padding: 5px; border-radius: 14px; }
-.abas button { flex: 1; min-height: 44px; border: 0; border-radius: 10px; background: transparent; color: var(--mu); font-weight: 600; font-size: 13px; cursor: pointer; }
+.abas button { flex: 1; min-width: 0; padding: 0 2px; min-height: 44px; border: 0; border-radius: 10px; background: transparent; color: var(--mu); font-weight: 600; font-size: 12px; cursor: pointer; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .abas button.on { background: var(--teal); color: var(--bg); }
 .chips { display: flex; gap: 6px; overflow-x: auto; padding-bottom: 2px; }
 .chips button { min-width: 64px; min-height: 36px; border: 1px solid var(--borda); border-radius: 999px; background: transparent; color: var(--mu); font-family: var(--num); font-weight: 600; cursor: pointer; }
@@ -90,3 +90,10 @@ dialog form { display: flex; flex-direction: column; gap: 12px; }
 .vazio { text-align: center; padding: 28px 12px; color: var(--mu); }
 @media (min-width: 700px) { .barra { justify-content: center; } .barra a { max-width: 110px; } }
 dialog td { white-space: normal; word-break: break-word; }
+
+.mesgrp { border-top: 1px solid var(--linha); }
+.mesgrp summary { display: flex; justify-content: space-between; align-items: center; min-height: 48px; cursor: pointer; list-style: none; }
+.mesgrp summary::-webkit-details-marker { display: none; }
+.mesgrp summary span::before { content: '▸ '; color: var(--teal); }
+.mesgrp[open] summary span::before { content: '▾ '; }
+.mesgrp .linha { padding-left: 16px; }

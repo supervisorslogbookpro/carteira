@@ -1,6 +1,6 @@
 // Service worker: guarda os arquivos do app para abrir sem internet.
 // Ao publicar uma versão nova, aumente o número abaixo (v2, v3...).
-const CACHE = 'carteira-v7';
+const CACHE = 'carteira-v8';
 const ARQUIVOS = [
   './', './index.html', './manifest.webmanifest', './css/app.css',
   './js/app.js', './js/db.js', './js/calculos.js', './js/cotacoes.js', './js/ui.js', './js/telas.js',

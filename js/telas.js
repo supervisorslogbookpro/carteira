@@ -325,14 +325,34 @@ function editarTitulo(d, t) {
   }, { botaoApagar: novo ? null : async () => { d.rendaFixa = d.rendaFixa.filter((x) => x.id !== t.id); await salvarRender('Título apagado.'); } });
 }
 
+function editarRendFii(d, r) {
+  const novo = !r;
+  const ano0 = estado.provAno || anoAtual();
+  formulario(novo ? 'Aluguel de FII' : 'Editar aluguel de FII', [
+    { nome: 'ticker', rotulo: 'FII', tipo: 'select', opcoes: d.fiis.map((f) => f.ticker), valor: r ? r.ticker : undefined },
+    { nome: 'mes', rotulo: 'Mês (1 a 12)', tipo: 'numero', valor: r ? r.mes : new Date().getMonth() + 1 },
+    { nome: 'ano', rotulo: 'Ano', tipo: 'numero', valor: r ? r.ano : ano0 },
+    { nome: 'valor', rotulo: 'Valor recebido (R$)', tipo: 'numero', valor: r ? num(r.valor, 2) : '' },
+  ], async (v) => {
+    const mes = +v.mes, ano = +v.ano, valor = C.lerNumero(v.valor);
+    if (!(mes >= 1 && mes <= 12) || !(ano > 2000) || !(valor > 0)) return 'Confira mês, ano e valor.';
+    if (r) { Object.assign(r, { ticker: v.ticker, mes, ano, valor }); }
+    else {
+      const ex = d.fiiRendimentos.find((x) => x.ticker === v.ticker && x.ano === ano && x.mes === mes);
+      if (ex) ex.valor = valor; else d.fiiRendimentos.push({ id: novoId('fr'), ticker: v.ticker, ano, mes, valor });
+    }
+    await salvarRender('Aluguel salvo.');
+  }, { botaoApagar: novo ? null : async () => { d.fiiRendimentos = d.fiiRendimentos.filter((x) => x.id !== r.id); await salvarRender('Aluguel apagado.'); } });
+}
+
 // ============ RENDA VARIÁVEL ============
 export function rendaVariavel(d) {
   const t = C.totais(d);
   const ano = estado.provAno || anoAtual();
   const provAno = C.proventosDoAno(d, ano).reduce((a, p) => a + C.valorProv(p), 0);
   const fiiAno = d.fiiRendimentos.filter((r) => r.ano === ano).reduce((a, r) => a + r.valor, 0);
-  const abas = [['fiis', 'FIIs'], ['acoes', 'Ações'], ['proventos', 'Proventos'], ['resgates', 'Resgates']];
-  const corpo = { fiis: abaAtivos(d, 'fiis'), acoes: abaAtivos(d, 'acoes'), proventos: abaProventos(d), resgates: abaResgates(d) }[estado.rvAba];
+  const abas = [['fiis', 'FIIs'], ['acoes', 'Ações'], ['alugueis', 'Aluguéis'], ['proventos', 'Proventos'], ['resgates', 'Resgates']];
+  const corpo = { fiis: abaAtivos(d, 'fiis'), acoes: abaAtivos(d, 'acoes'), alugueis: abaAlugueis(d), proventos: abaProventos(d), resgates: abaResgates(d) }[estado.rvAba];
   return cabecalho('FIIs e ações', 'Renda Variável', 'Cotações da B3 com atraso de até 20–30 min nas fontes gratuitas')
     + card(`<div class="stats">${stat('Total em renda variável', brl(t.fiis + t.acoes, 0))}${stat(`Proventos ${ano}`, brl(provAno + fiiAno, 0), 'pos')}</div>`, 'destaque')
     + `<div class="abas">${abas.map(([k, n]) => `<button data-acao="rvAba" data-aba="${k}" class="${estado.rvAba === k ? 'on' : ''}">${n}</button>`).join('')}</div>` + corpo;
@@ -351,7 +371,7 @@ function abaAtivos(d, lista) {
   return card(`<div class="stats">${stat('Valor de mercado', brl(valor))}${stat('Custo', brl(custo))}${stat('Resultado', sinalBrl(valor - custo, 0) + ' · ' + sinalPct(valor / custo - 1, 1), cls(valor - custo))}</div>`
     + (lista === 'fiis' ? `<div class="stats">${stat(`Rendimentos ${ano}`, brl(rendTotal), 'pos')}${stat('Yield on cost', pct(rendTotal / custo, 2))}</div>` : '')
     + rows + `<button class="btn sec" data-acao="novoAtivo" data-lista="${lista}">Adicionar ${lista === 'fiis' ? 'FII' : 'ação'}</button>`
-    + (lista === 'fiis' ? `<button class="btn sec" data-acao="novoRendFii">Lançar rendimento de FII</button>` : ''));
+    + (lista === 'fiis' ? `<button class="btn sec" data-acao="novoRendFii">Lançar aluguel de FII</button>` : ''));
 }
 
 function seletorAno(anos, ano, acao) {
@@ -362,6 +382,39 @@ function anosProventos(d) {
   const s = new Set([...d.proventos.map((p) => +p.data.slice(0, 4)), ...d.resgates.map((p) => +p.data.slice(0, 4)), ...d.fiiRendimentos.map((r) => r.ano)]);
   const a = anoAtual(); s.add(a); s.add(a + 1);
   return [...s].sort();
+}
+
+function abaAlugueis(d) {
+  const ano = estado.provAno || anoAtual();
+  const lista = d.fiiRendimentos.filter((r) => r.ano === ano).sort((a, b) => a.mes - b.mes || (a.ticker < b.ticker ? -1 : 1));
+  const total = lista.reduce((a, r) => a + r.valor, 0);
+  const mes = new Array(12).fill(0); lista.forEach((r) => { mes[r.mes - 1] += r.valor; });
+  const mesesComValor = mes.filter((v) => v > 0).length;
+  const melhor = mes.indexOf(Math.max(...mes));
+  const custo = d.fiis.reduce((a, x) => a + x.custoTotal, 0);
+  const valorMercado = d.fiis.reduce((a, f) => a + C.posicao(d, f).valor, 0);
+  const por = {}; lista.forEach((r) => { const x = por[r.ticker] || (por[r.ticker] = { v: 0, n: 0 }); x.v += r.valor; x.n++; });
+  const max = Math.max(1, ...Object.values(por).map((r) => r.v));
+  const ranking = Object.entries(por).sort((a, b) => b[1].v - a[1].v).map(([k, r]) => {
+    const f = d.fiis.find((x) => x.ticker === k);
+    const yoc = f && f.custoTotal ? ' · yield on cost ' + pct(r.v / f.custoTotal, 2) : '';
+    return `<div style="display:flex;flex-direction:column;gap:5px;padding:8px 0;border-top:1px solid var(--linha)"><div class="cab"><b>${esc(k)}</b><b class="num">${brl(r.v)}</b></div><div style="height:6px;background:var(--bg);border-radius:3px"><div style="width:${(r.v / max * 100).toFixed(1)}%;height:6px;background:var(--teal);border-radius:3px"></div></div><small class="mu num">${r.n} ${r.n > 1 ? 'meses' : 'mês'} · média ${brl(r.v / r.n)}/mês · ${pct(r.v / total, 1)} do ano${yoc}</small></div>`;
+  }).join('');
+  const grupos = C.MESES.map((nome, i) => {
+    const its = lista.filter((r) => r.mes - 1 === i);
+    if (!its.length) return '';
+    return `<details class="mesgrp"><summary><span><b>${nome}</b><small class="mu"> · ${its.length} FIIs</small></span><b class="num">${brl(mes[i])}</b></summary>`
+      + its.map((r) => `<button class="linha" data-acao="editarRendFii" data-id="${r.id}"><span class="esq"><b>${esc(r.ticker)}</b></span><span class="dir"><b class="num">${brl(r.valor)}</b></span></button>`).join('') + '</details>';
+  }).join('');
+  return seletorAno(anosProventos(d), ano, 'provAno')
+    + card(`<div class="cab"><span class="mu" style="font-size:12px">Aluguéis de FIIs em ${ano}</span><small>${lista.length} lançamentos</small></div><span class="num grande pos">${brl(total)}</span>
+      <div class="stats">${stat('Média mensal', brl(mesesComValor ? total / mesesComValor : 0))}${stat('Yield on cost', custo ? pct(total / custo, 2) : '—', 'pos')}${stat('Melhor mês', total ? C.MESES[melhor].slice(0, 3) + ' · ' + brl(mes[melhor]) : '—')}</div>
+      <div class="stats">${stat('Yield s/ valor de mercado', valorMercado ? pct(total / valorMercado, 2) : '—')}${stat('Meses com aluguel', String(mesesComValor))}</div>
+      <button class="btn" data-acao="novoRendFii">Lançar aluguel de FII</button>`, 'destaque')
+    + card(cab('Mês a mês', 'R$') + barras(mes, C.MESES.map((m) => m[0]), { destaque: null }))
+    + (ranking ? card(cab('Por FII', String(ano)) + ranking) : '')
+    + card(cab('Resumo mensal', 'toque no mês para ver os FIIs') + (grupos || '<p class="vazio">Nenhum aluguel lançado neste ano.</p>')
+      + '<p class="nota">A média mensal considera só os meses que já tiveram aluguel lançado.</p>');
 }
 
 function abaProventos(d) {
@@ -598,18 +651,8 @@ export const ACOES = {
   editarResgate: (d, el) => editarResgate(d, d.resgates.find((p) => p.id === el.dataset.id)) || false,
   editarCripto: (d, el) => editarCripto(d, d.cripto.find((c) => c.id === el.dataset.id)) || false,
   novaCripto: (d) => editarCripto(d, null) || false,
-  novoRendFii: (d) => { formulario('Rendimento de FII', [
-    { nome: 'ticker', rotulo: 'FII', tipo: 'select', opcoes: d.fiis.map((f) => f.ticker) },
-    { nome: 'mes', rotulo: 'Mês (1 a 12)', tipo: 'numero', valor: new Date().getMonth() + 1 },
-    { nome: 'ano', rotulo: 'Ano', tipo: 'numero', valor: anoAtual() },
-    { nome: 'valor', rotulo: 'Valor recebido (R$)', tipo: 'numero' },
-  ], async (v) => {
-    const mes = +v.mes, ano = +v.ano, valor = C.lerNumero(v.valor);
-    if (!(mes >= 1 && mes <= 12) || !(ano > 2000) || !(valor > 0)) return 'Confira mês, ano e valor.';
-    const ex = d.fiiRendimentos.find((r) => r.ticker === v.ticker && r.ano === ano && r.mes === mes);
-    if (ex) ex.valor = valor; else d.fiiRendimentos.push({ id: novoId('fr'), ticker: v.ticker, ano, mes, valor });
-    await salvarRender('Rendimento salvo.');
-  }); return false; },
+  novoRendFii: (d) => editarRendFii(d, null) || false,
+  editarRendFii: (d, el) => editarRendFii(d, d.fiiRendimentos.find((r) => r.id === el.dataset.id)) || false,
   editarUsd: (d) => { formulario('Saldo em dólar', [{ nome: 'usd', rotulo: 'Saldo em US$', tipo: 'numero', valor: num(d.dolar.saldoUsd, 2) }], async (v) => {
     const n = C.lerNumero(v.usd); if (!(n >= 0)) return 'Valor inválido.';
     d.dolar.saldoUsd = n; d.dolar.fonteSaldo = 'Editado em ' + new Date().toLocaleDateString('pt-BR');
