@@ -246,7 +246,7 @@ export function rendaFixa(d) {
     const c = C.calcTitulo(t, cfg);
     const venceu = t.status === 'Vencido';
     const dir = venceu ? (t.liquido != null ? brl(t.liquido) : '—') : (c.brutoHoje != null ? brl(c.brutoHoje, 0) : brl(t.aporte, 0));
-    const sub2 = venceu ? `líquido · ${t.pctLiq != null ? pct(t.pctLiq, 1) : ''}` : `${c.ancora ? 'banco + rend.' : 'estimado'} · ${c.diasParaVencer != null && c.diasParaVencer >= 0 ? 'vence em ' + c.diasParaVencer + ' d' : 'vencendo'}`;
+    const sub2 = venceu ? `líquido · ${t.pctLiq != null ? pct(t.pctLiq, 1) : ''}` : `${!t.base ? 'falta a taxa' : c.ancora ? 'banco + rend.' : 'estimado'} · ${c.diasParaVencer != null && c.diasParaVencer >= 0 ? 'vence em ' + c.diasParaVencer + ' d' : 'vencendo'}`;
     return `<button class="linha" data-acao="verTitulo" data-id="${t.id}"><span class="esq"><b>${esc(t.instituicao)}</b><small>${esc(t.tipo)} · ${esc(t.rendimento)} · ${dataBr(t.vencimento)}</small></span><span class="dir"><b class="num">${dir}</b><small>${pill(t.status, venceu ? '#3CC6A8' : '#7DB2FF')} <span class="num ${!venceu && c.diasParaVencer <= 60 ? 'amb' : 'mu'}">${sub2}</span></small></span></button>`;
   }).join('');
   const bancos = exposicaoBancos(d).map((b) => linha(esc(b.instituicao), `${b.qtd} ${b.qtd > 1 ? 'títulos' : 'título'} · ${esc(b.ratings)} · ${esc(b.perspectiva)}`, brl(b.investido, 0), b.limite ? `margem ${sinalBrl(b.limite - b.investido, 0)}` : pct(b.pct, 1), '', b.limite && b.investido > b.limite ? 'neg' : 'mu')).join('');
@@ -254,6 +254,7 @@ export function rendaFixa(d) {
     + card(`<span class="mu" style="font-size:12px">Aplicado em títulos ativos</span><span class="num grande">${brl(aplicado)}</span>
       <div class="stats">${stat('Valor atual estimado', brl(brutoHoje, 0), 'pos')}${stat('Rendimento até hoje', sinalBrl(brutoHoje - aplicado, 0), 'pos')}${stat('Juros já recebidos', brl(venc.reduce((a, t) => a + (t.juros || 0), 0), 0))}</div>
       <p class="nota">${ativos.filter((t) => t.valorAtual).length} de ${ativos.length} títulos com valor do banco digitado. Toque num título para atualizar o valor atual.</p>`, 'destaque')
+    + cartaoTaxas(cfg)
     + card(cab('Ativos por indexador') + alocacao(['IPCA+', 'PRÉ', 'PÓS'].map((k, i) => ({ nome: k, v: ix[k] || 0, cor: ['#F2A541', '#3CC6A8', '#7DB2FF'][i], rotulo: brl(ix[k] || 0, 0) }))))
     + `<div class="chips" role="tablist">${anos.map((a) => `<button data-acao="rfAno" data-ano="${a}" class="${a === estado.rfAno ? 'on' : ''}">${a}</button>`).join('')}</div>`
     + card(cab(`Vencimentos de ${estado.rfAno}`, `${r.qtd} investimentos · ${r.vencidos} vencidos · ${r.ativos} ativos`)
@@ -262,6 +263,18 @@ export function rendaFixa(d) {
     + card(cab('Bancos', 'só títulos ativos · limite ' + brl(cfg.limiteBanco, 0)) + bancos)
     + card(cab('Todos os anos', 'histórico') + `<div class="stats">${stat('Aportado no total', brl(geral.aporte, 0))}${stat('Juros líquidos', brl(geral.juros, 0), 'pos')}${stat('IR', brl(geral.ir, 0), 'neg')}</div>`
       + `<button class="btn sec" data-acao="novoTitulo">Cadastrar novo título</button>`);
+}
+
+function cartaoTaxas(cfg) {
+  const x = cfg.taxasManual ? null : cfg.indices, f = x && x.focus;
+  const anos = f ? [...new Set([...Object.keys(f.ipca), ...Object.keys(f.selic)])].sort() : [];
+  const v = (o, a) => o[a] != null ? num(o[a], 2) + '%' : '—';
+  const mes = x && x.ipca ? Object.keys(x.ipca).sort().at(-1) : null;
+  return card(cab('Taxas em uso', cfg.taxasManual ? 'manual' : x ? 'Banco Central · ' + horaCotacao(x.t) : 'aguardando internet')
+    + `<div class="stats">${stat('Selic meta', pct(cfg.selic, 2))}${stat('CDI', pct(cfg.cdi, 2))}${stat('IPCA próx. 12 meses', pct(cfg.ipca, 2))}</div>`
+    + (f ? `<div class="tabela"><table><thead><tr><th>Focus de ${dataBr(f.data)}</th>${anos.map((a) => `<th>${a}</th>`).join('')}</tr></thead><tbody>
+      <tr><td>IPCA no ano</td>${anos.map((a) => `<td>${v(f.ipca, a)}</td>`).join('')}</tr><tr><td>Selic no fim do ano</td>${anos.map((a) => `<td>${v(f.selic, a)}</td>`).join('')}</tr></tbody></table></div>` : '')
+    + `<p class="nota">${x ? `Até hoje: CDI diário${x.cdiAte ? ' publicado até ' + dataBr(x.cdiAte) : ''} e IPCA oficial${mes ? ' até ' + mes.slice(5) + '/' + mes.slice(0, 4) : ''}. Daqui ao vencimento: medianas do Focus; depois do último ano, repete a última.` : 'Usando taxas fixas dos Ajustes.'}</p>`);
 }
 
 function detalheTitulo(d, id) {
@@ -273,11 +286,11 @@ function detalheTitulo(d, id) {
     <div class="tabela"><table><tbody>
     ${L('Compra', dataBr(t.compra))}${L('Vencimento', dataBr(t.vencimento))}${L('Prazo', c.dias + ' dias')}${L('Aporte', brl(t.aporte))}
     ${L('Bruto (PDF)', brl(t.bruto))}${L('IR informado (PDF)', brl(t.ir))}${L('Líquido (PDF)', brl(t.liquido))}${L('Juros (PDF)', brl(t.juros))}${L('% Liq. (PDF)', pct(t.pctLiq, 1))}
-    ${L('Alíquota IR', pct(c.aliq, 1))}${L('IR calculado', brl(c.irCalc) + (c.estimado ? ' (est.)' : ''))}${L('Líquido calculado', brl(c.liqCalc) + (c.estimado ? ' (est.)' : ''))}
+    ${c.brutoVencEst != null ? L('Bruto no vencimento (est.)', brl(c.brutoVencEst)) : ''}${L('Alíquota IR', pct(c.aliq, 1))}${L('IR calculado', brl(c.irCalc) + (c.estimado ? ' (est.)' : ''))}${L('Líquido calculado', brl(c.liqCalc) + (c.estimado ? ' (est.)' : ''))}
     ${c.rentAA != null ? L('Rentab. líquida a.a.', pct(c.rentAA, 2)) : ''}
     ${t.valorAtual ? L('Valor do banco', brl(t.valorAtual) + ' em ' + dataBr(t.valorAtualData)) : ''}
-    ${c.brutoHoje != null ? L('Valor atual estimado hoje', brl(c.brutoHoje)) : ''}${c.taxa != null ? L('Taxa usada (a.a.)', pct(c.taxa, 2)) : ''}
-    </tbody></table></div><p class="nota">Valores "(PDF)" são cópia exata do documento; os "calculados" usam a tabela regressiva do IR. "(est.)" = projeção com as taxas de referência dos Ajustes.</p>
+    ${c.brutoHoje != null ? L('Valor atual estimado hoje', brl(c.brutoHoje)) : ''}${c.taxa != null ? L('Taxa de hoje (a.a.)', pct(c.taxa, 2)) : ''}${c.taxaMercado != null ? L('Taxa de mercado no saldo', (t.base === 'IPCA' ? 'IPCA+' : '') + pct(c.taxaMercado, 2)) : ''}
+    </tbody></table></div><p class="nota">Valores "(PDF)" são cópia exata do documento; os "calculados" usam a tabela regressiva do IR. "(est.)" = projeção com CDI/Selic e IPCA do Banco Central e do Focus, em dias úteis.${c.taxaMercado != null ? ' No Tesouro Pré e IPCA+, o saldo de hoje segue o mercado e o do vencimento segue a taxa contratada; o preço do dia só muda quando você digita o valor do banco.' : ''}${t.status === 'Ativo' && !t.base ? ' <b>Falta a taxa:</b> toque em Editar título e escreva o rendimento, por exemplo IPCA+7,50%.' : ''}</p>
     ${t.status === 'Ativo' ? `<h2 style="margin-top:4px">Atualizar com o valor do banco</h2>
     <div class="fila"><div class="campo"><label for="va_v">Valor bruto atual (R$)</label><input id="va_v" inputmode="decimal" value="${t.valorAtual ? num(t.valorAtual) : ''}" placeholder="0,00"></div>
     <div class="campo"><label for="va_d">Data desse valor</label><input id="va_d" value="${dataBr(C.hojeIso())}" placeholder="dd/mm/aaaa"></div></div>
@@ -305,7 +318,7 @@ function editarTitulo(d, t) {
   formulario(novo ? 'Novo título' : 'Editar título', [
     { nome: 'instituicao', rotulo: 'Instituição', valor: t.instituicao },
     { nome: 'tipo', rotulo: 'Tipo (CDB Pré, CDB Pós, IPCA+, LCA, Tesouro Selic...)', valor: t.tipo },
-    { nome: 'rendimento', rotulo: 'Rendimento (ex.: 13,95% ou 105% CDI)', valor: t.rendimento },
+    { nome: 'rendimento', rotulo: 'Rendimento (13,95% · 105% CDI · CDI+0,35% · IPCA+7,5% · Selic)', valor: t.rendimento },
     { nome: 'compra', rotulo: 'Compra', tipo: 'data', valor: t.compra ? dataBr(t.compra) : '' },
     { nome: 'vencimento', rotulo: 'Vencimento', tipo: 'data', valor: t.vencimento ? dataBr(t.vencimento) : '' },
     { nome: 'aporte', rotulo: 'Aporte (R$)', tipo: 'numero', valor: t.aporte != null ? num(t.aporte) : '' },
@@ -316,8 +329,10 @@ function editarTitulo(d, t) {
   ], async (v) => {
     const compra = C.lerData(v.compra), venc = C.lerData(v.vencimento), aporte = C.lerNumero(v.aporte);
     if (!v.instituicao || !compra || !venc || !(aporte > 0)) return 'Preencha instituição, datas (dd/mm/aaaa) e aporte.';
+    const regra = C.lerRendimento(v.tipo, v.rendimento);
+    if (v.status === 'Ativo' && !regra.base) return 'Escreva o rendimento com a taxa. Ex.: 13,95%, 105% CDI, CDI+0,35%, IPCA+7,5% ou Selic.';
     const opt = (x) => { const n = C.lerNumero(x); return isNaN(n) ? null : n; };
-    Object.assign(t, { instituicao: v.instituicao.trim(), tipo: v.tipo.trim(), rendimento: v.rendimento.trim(), compra, vencimento: venc, aporte, bruto: opt(v.bruto), ir: opt(v.ir), liquido: opt(v.liquido), status: v.status });
+    Object.assign(t, { instituicao: v.instituicao.trim(), tipo: v.tipo.trim(), rendimento: v.rendimento.trim(), compra, vencimento: venc, aporte, bruto: opt(v.bruto), ir: opt(v.ir), liquido: opt(v.liquido), status: v.status, ...regra });
     t.juros = t.liquido != null ? t.liquido - t.aporte : null;
     t.pctLiq = t.juros != null ? t.juros / t.aporte : null;
     if (novo) { t.grupo = +venc.slice(0, 4); d.rendaFixa.push(t); }
@@ -599,7 +614,7 @@ export function ajustes(d) {
     + card(cab('Cotações ao vivo') + campo('csvB3Url', 'Link CSV da planilha com GOOGLEFINANCE (ações e FIIs)', c.csvB3Url, 'https://docs.google.com/.../pub?output=csv')
       + campo('brapiToken', 'Token da brapi (reserva para a B3)', c.brapiToken, 'opcional') + campo('coingeckoKey', 'Chave Demo da CoinGecko', c.coingeckoKey, 'opcional')
       + `<button class="btn sec" data-acao="atualizarTudo">Atualizar cotações agora (inclui B3)</button>`)
-    + card(cab('Referências') + `<div class="fila">${campo('cdi', 'CDI a.a. (%)', num(c.cdi * 100, 2))}${campo('selic', 'Selic a.a. (%)', num(c.selic * 100, 2))}${campo('ipca', 'IPCA 12m (%)', num(c.ipca * 100, 2))}</div>`
+    + card(cab('Referências da renda fixa') + `<div class="campo"><label for="taxasManual">Taxas</label><select id="taxasManual" data-cfg="taxasManual"><option value=""${c.taxasManual ? '' : ' selected'}>Automáticas (Banco Central e Focus)</option><option value="1"${c.taxasManual ? ' selected' : ''}>Manuais (usa os valores abaixo)</option></select></div><div class="fila">${campo('cdi', 'CDI a.a. (%)', num(c.cdi * 100, 2))}${campo('selic', 'Selic a.a. (%)', num(c.selic * 100, 2))}${campo('ipca', 'IPCA próx. 12m (%)', num(c.ipca * 100, 2))}</div>`
       + campo('limiteBanco', 'Limite por banco (R$)', num(c.limiteBanco, 0))
       + `<button class="btn" data-acao="salvarCfg">Salvar ajustes</button>`)
     + card(cab('Zona de perigo') + `<button class="btn perigo" data-acao="apagarTudo">Apagar todos os dados deste aparelho</button>`)
@@ -677,7 +692,7 @@ export const ACOES = {
   salvarCfg: async (d) => {
     const g = (id) => document.querySelector(`[data-cfg="${id}"]`).value.trim();
     const p = (id) => C.lerNumero(g(id)) / 100;
-    Object.assign(d.config, { csvB3Url: g('csvB3Url'), brapiToken: g('brapiToken'), coingeckoKey: g('coingeckoKey'), cdi: p('cdi'), selic: p('selic'), ipca: p('ipca'), limiteBanco: C.lerNumero(g('limiteBanco')) });
+    Object.assign(d.config, { taxasManual: g('taxasManual') === '1', csvB3Url: g('csvB3Url'), brapiToken: g('brapiToken'), coingeckoKey: g('coingeckoKey'), cdi: p('cdi'), selic: p('selic'), ipca: p('ipca'), limiteBanco: C.lerNumero(g('limiteBanco')) });
     await salvarRender('Ajustes salvos.');
     return false;
   },
