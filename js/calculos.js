@@ -261,6 +261,9 @@ export function cotacaoDolar(d) {
 }
 
 // ---------- totais da carteira ----------
+// Conta corrente: saldos em R$ digitados por você (d.contas)
+export const saldoContas = (d) => (d.contas || []).reduce((a, c) => a + (c.valor || 0), 0);
+
 export function totais(d) {
   const ativos = d.rendaFixa.filter((t) => t.status === 'Ativo');
   const rfAplicado = ativos.reduce((a, t) => a + t.aporte, 0);
@@ -273,7 +276,8 @@ export function totais(d) {
   const cripto = d.cripto.reduce((a, c) => a + c.qtd * preco(d, c.simbolo, c.precoPdf).v, 0);
   const pago = d.life.filter((l) => l.idade <= d.config.lifeIdadeAtual);
   const life = pago.length ? pago[pago.length - 1].acumulado : 0;
-  const total = rfAtivo + fiis + acoes + dolar + cripto + life;
+  const conta = saldoContas(d);
+  const total = rfAtivo + fiis + acoes + dolar + cripto + life + conta;
   // quanto foi investido (custo): aplicado na RF, custo de ações/FIIs/cripto, custo do dólar em R$ e aportes do Life
   const inv = {
     rf: rfAplicado,
@@ -282,9 +286,10 @@ export function totais(d) {
     cripto: d.cripto.reduce((a, x) => a + x.custoTotal, 0),
     dolar: custoDolar(d),
     life,
+    conta, // dinheiro parado: entra igual nos dois lados, sem lucro
   };
   const investido = Object.values(inv).reduce((a, v) => a + v, 0);
-  return { rfAtivo, rfAplicado, rfAtual, fiis, acoes, dolar, cripto, life, total, cot, investido, inv, ganho: total - investido };
+  return { rfAtivo, rfAplicado, rfAtual, fiis, acoes, dolar, cripto, life, conta, total, cot, investido, inv, ganho: total - investido };
 }
 
 // Deixa o código da ação sempre igual (sem espaços, maiúsculo, sem o F do fracionário).

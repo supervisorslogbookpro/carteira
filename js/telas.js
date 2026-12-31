@@ -27,6 +27,9 @@ export function total(d) {
       <div class="stats">${stat('Total investido', brl(t.investido))}${stat('Resultado', sinalBrl(t.ganho, 0) + ' · ' + sinalPct(t.ganho / t.investido, 1), cls(t.ganho))}</div>
       <button class="linha" data-acao="verInvestido" style="padding-bottom:0"><span class="esq"><small>Ver de onde vem cada valor</small></span><span class="dir"><small>›</small></span></button>`, 'destaque')
     + card(cab('Dólar na carteira', 'toque para editar') + `<button class="linha" data-acao="editarUsd"><span class="esq"><b class="num">US$ ${num(d.dolar.saldoUsd, 0)}</b><small>× ${brl(t.cot.v, 4)} ${t.cot.vivo ? '(ao vivo)' : '(PDF)'}</small></span><span class="dir"><b class="num amb">${brl(t.dolar)}</b><small>${pct(t.dolar / t.total, 1)} da carteira</small></span></button>`)
+    + card(cab('Conta corrente', 'saldo manual · R$')
+      + (d.contas || []).map((c) => `<button class="linha" data-acao="editarConta" data-id="${c.id}"><span class="esq"><b>${esc(c.nome)}</b><small>atualizado em ${dataBr(c.data)} · toque para editar</small></span><span class="dir"><b class="num">${brl(c.valor)}</b><small>${pct(c.valor / t.total, 1)} da carteira</small></span></button>`).join('')
+      + `<button class="btn sec" data-acao="novaConta">Adicionar conta corrente</button>`)
     + card(cab('Alocação') + alocacao([
       { nome: 'Dólar', v: t.dolar, cor: '#F2A541', rotulo: compacto(t.dolar) },
       { nome: 'Renda fixa (valor atual)', v: t.rfAtivo, cor: '#3CC6A8', rotulo: compacto(t.rfAtivo) },
@@ -34,7 +37,8 @@ export function total(d) {
       { nome: 'FIIs', v: t.fiis, cor: '#7DB2FF', rotulo: compacto(t.fiis) },
       { nome: 'Life', v: t.life, cor: '#E58FD4', rotulo: compacto(t.life) },
       { nome: 'Cripto', v: t.cripto, cor: '#F78C6C', rotulo: compacto(t.cripto) },
-    ]) + `<p class="nota">Renda fixa pelo valor atual (valor do banco crescendo pela taxa); ações, FIIs, dólar e cripto pelo preço do dia; Life pelo total já aportado.</p>`)
+      ...(t.conta > 0 ? [{ nome: 'Conta corrente', v: t.conta, cor: '#A8B5CC', rotulo: compacto(t.conta) }] : []),
+    ]) + `<p class="nota">Renda fixa pelo valor atual (valor do banco crescendo pela taxa); ações, FIIs, dólar e cripto pelo preço do dia; Life pelo total já aportado; conta corrente pelo saldo digitado.</p>`)
     + card(cab('Evolução do patrimônio', 'R$ milhões') + barras(ev.patrimonio.map((v) => v / 1e6), anos, { destaque: anos.length - 1 })
       + `<a class="btn sec" href="#evolucao" style="display:flex;align-items:center;justify-content:center;text-decoration:none">Ver evolução completa</a>`)
     + cardObjetivo(d, t)
@@ -58,7 +62,7 @@ export function evolucao(d) {
   const anos = ev.anos.map((a) => String(a).slice(2));
   const ini = ev.patrimonio[0], fim = ev.patrimonio.at(-1), n = ev.anos.at(-1) - ev.anos[0];
   const cagr = Math.pow(fim / ini, 1 / n) - 1;
-  const cores = ['#3CC6A8', '#7DB2FF', '#8C9EFF', '#C792EA', '#F78C6C', '#F2A541', '#E58FD4'];
+  const cores = ['#3CC6A8', '#7DB2FF', '#8C9EFF', '#C792EA', '#F78C6C', '#F2A541', '#E58FD4', '#A8B5CC'];
   const series = Object.entries(ev.classes).map(([nome, valores], i) => ({ nome, valores, cor: cores[i % cores.length] }));
   const rows = ev.anos.map((a, i) => `<tr><td>${a}</td><td>${num(ev.patrimonio[i])}</td><td class="${ev.aumentoCapital[i] < 0 ? 'neg' : ''}">${ev.aumentoCapital[i] == null ? '—' : num(ev.aumentoCapital[i])}</td><td>${ev.aumentoPct[i] == null ? '—' : pct(ev.aumentoPct[i], 2)}</td><td>${num(ev.totalLucro[i])}</td></tr>`).join('');
   const melhor = ev.aumentoCapital.reduce((m, v, i) => v != null && (m < 0 || v > ev.aumentoCapital[m]) ? i : m, -1);
@@ -94,8 +98,8 @@ function snapshot(d, cotFech) {
   const t = C.totais(d);
   const dolar = d.dolar.saldoUsd * cotFech;
   const soma = (l) => l.reduce((x, y) => x + y.valor, 0);
-  const total = t.rfAtivo + soma(acoes) + soma(fiis) + soma(cripto) + dolar + t.life;
-  return { acoes, fiis, cripto, dolar, total, life: t.life, rfAtivo: t.rfAtivo,
+  const total = t.rfAtivo + soma(acoes) + soma(fiis) + soma(cripto) + dolar + t.life + t.conta;
+  return { acoes, fiis, cripto, dolar, total, life: t.life, conta: t.conta, rfAtivo: t.rfAtivo,
     rfTitulos: ativos.map((x) => ({ instituicao: x.instituicao, tipo: x.tipo, rendimento: x.rendimento, vencimento: x.vencimento, aporte: x.aporte })) };
 }
 
@@ -121,8 +125,9 @@ function fecharAno(d) {
     const jurosRf = d.rendaFixa.filter((t) => t.status === 'Vencido' && +t.vencimento.slice(0, 4) === ano).reduce((x, t) => x + (t.juros || 0), 0);
     const lucro = provAno + rendFii + resg + jurosRf;
     if (!ev.classes.Life) ev.classes.Life = ev.anos.map(() => 0);
+    if (sn.conta && !ev.classes['Conta corrente']) ev.classes['Conta corrente'] = ev.anos.map(() => 0);
     const mapa = { 'Renda fixa (CDBs + Títulos)': sn.rfAtivo, 'FIIs + DYs de FIIs': sn.fiis.reduce((x, y) => x + y.valor, 0), 'ETFs': 0,
-      'Ações + DYs de ações': sn.acoes.reduce((x, y) => x + y.valor, 0), 'Multimercado + Bitcoin': sn.cripto.reduce((x, y) => x + y.valor, 0), 'Dólares em R$': sn.dolar, 'Life': sn.life };
+      'Ações + DYs de ações': sn.acoes.reduce((x, y) => x + y.valor, 0), 'Multimercado + Bitcoin': sn.cripto.reduce((x, y) => x + y.valor, 0), 'Dólares em R$': sn.dolar, 'Life': sn.life, 'Conta corrente': sn.conta };
     if (i < 0) {
       ev.anos.push(ano); ev.patrimonio.push(0); ev.aumentoCapital.push(null); ev.aumentoPct.push(null); ev.totalLucro.push(0);
       for (const k in ev.classes) ev.classes[k].push(0);
@@ -150,7 +155,7 @@ function verFechamento(d, ano) {
   const tab = (titulo, linhas) => `<h2 style="margin-top:6px">${titulo}</h2><div class="tabela"><table><thead><tr><th>Ativo</th><th>Qtd</th><th>Preço</th><th>Valor</th><th>Custo</th></tr></thead><tbody>${linhas.map((x) => `<tr><td>${esc(x.ticker || x.simbolo)}</td><td>${num(x.qtd, x.simbolo ? 8 : 0)}</td><td>${num(x.preco)}</td><td>${num(x.valor)}</td><td>${num(x.custo)}</td></tr>`).join('')}</tbody></table></div>`;
   dlg.innerHTML = `<form method="dialog"><h2>Fechamento de ${ano}</h2><p class="sub">Gravado em ${dataBr(f.data)}</p>
     <div class="stats">${stat('Patrimônio', brl(f.total))}${stat('Dólar', `US$ ${num(f.saldoUsd, 0)} × ${num(f.cotacaoDolar, 4)}`)}${stat('Média anual', brl(f.cotacaoMediaAnual, 4))}</div>
-    <div class="stats">${stat('Renda fixa (aplicado)', brl(f.rfAtivo))}${stat('Life', brl(f.life))}${stat('Lucro do ano', brl(f.lucro.total), 'pos')}</div>
+    <div class="stats">${stat('Renda fixa (aplicado)', brl(f.rfAtivo))}${stat('Life', brl(f.life))}${f.conta ? stat('Conta corrente', brl(f.conta)) : ''}${stat('Lucro do ano', brl(f.lucro.total), 'pos')}</div>
     ${tab('Ações', f.acoes)}${tab('FIIs', f.fiis)}${tab('Cripto', f.cripto)}
     ${f.substituiu ? `<p class="nota">Antes do fechamento, a planilha tinha para ${ano}: patrimônio ${brl(f.substituiu.patrimonio)}, aumento ${brl(f.substituiu.aumentoCapital)}, lucro ${brl(f.substituiu.totalLucro)}.</p>` : ''}
     <p class="nota">Para a declaração do IR (Bens e Direitos) vale o custo de aquisição, mostrado na coluna Custo; o valor de mercado serve para o seu histórico.</p>
@@ -193,7 +198,7 @@ export function objetivo(d) {
       + `<p class="nota">Linha da meta: ${compacto(o.meta)}. Barras em R$ milhões.</p>`)
     + card(cab('Cenários', 'mesmo aporte') + cen)
     + card(cab('Premissas', 'toque para editar') + `<button class="linha" data-acao="editarObjetivo"><span class="esq"><b>Meta ${brl(o.meta, 0)} · ${o.idadeAlvo} anos</b><small>Aporte US$ ${num(o.aporteUsdMes, 0)}/mês · idade atual ${idade}</small></span><span class="dir"><b class="num">${pct(nominal, 2)} a.a.</b><small>${o.rentab != null ? 'informada por você' : 'calculada da carteira'}</small></span></button>
-      <p class="nota">Rentabilidade calculada da carteira: renda fixa ${pct(auto.rfTaxa, 1)} a.a. (taxas dos títulos), ações e FIIs ${pct(auto.rvYield, 1)} (proventos do ano); dólar, cripto e Life contam 0% (conservador). ${real ? `Em reais de hoje: desconta IPCA de ${pct(d.config.ipca, 2)}.` : 'Valores nominais: a inflação não é descontada.'}</p>`);
+      <p class="nota">Rentabilidade calculada da carteira: renda fixa ${pct(auto.rfTaxa, 1)} a.a. (taxas dos títulos), ações e FIIs ${pct(auto.rvYield, 1)} (proventos do ano); dólar, cripto, Life e conta corrente contam 0% (conservador). ${real ? `Em reais de hoje: desconta IPCA de ${pct(d.config.ipca, 2)}.` : 'Valores nominais: a inflação não é descontada.'}</p>`);
 }
 
 // ============ DÓLAR ============
@@ -547,6 +552,22 @@ export function cripto(d) {
     + `<button class="btn sec" data-acao="novaCripto">Adicionar moeda</button>`;
 }
 
+function editarConta(d, c) {
+  const novo = !c;
+  c = c || { id: novoId('cc'), nome: 'Conta corrente' };
+  formulario(novo ? 'Adicionar conta corrente' : 'Editar conta corrente', [
+    { nome: 'nome', rotulo: 'Banco ou nome da conta', valor: c.nome },
+    { nome: 'valor', rotulo: 'Saldo atual (R$)', tipo: 'numero', valor: c.valor != null ? num(c.valor) : '' },
+    { nome: 'data', rotulo: 'Data do saldo', tipo: 'data', valor: dataBr(C.hojeIso()) },
+  ], async (v) => {
+    const valor = C.lerNumero(v.valor), data = C.lerData(v.data);
+    if (!v.nome.trim() || isNaN(valor) || !data) return 'Preencha nome, saldo e data (dd/mm/aaaa).';
+    Object.assign(c, { nome: v.nome.trim(), valor, data });
+    if (novo) (d.contas = d.contas || []).push(c);
+    await salvarRender('Saldo da conta salvo.');
+  }, { botaoApagar: novo ? null : async () => { d.contas = d.contas.filter((x) => x.id !== c.id); await salvarRender('Conta apagada.'); } });
+}
+
 function editarCripto(d, c) {
   const novo = !c;
   c = c || { id: novoId('c'), precoPdf: 0 };
@@ -650,9 +671,9 @@ export const ACOES = {
     const t = C.totais(d), dlg = document.getElementById('dialogo');
     const L = (n, inv, atual) => `<tr><td>${n}</td><td>${num(inv)}</td><td>${num(atual)}</td><td class="${cls(atual - inv)}">${sinalPct(inv ? atual / inv - 1 : 0, 1)}</td></tr>`;
     dlg.innerHTML = `<form method="dialog"><h2>Investido x valor atual</h2><div class="tabela"><table><thead><tr><th>Classe</th><th>Investido</th><th>Hoje</th><th>%</th></tr></thead><tbody>
-      ${L('Renda fixa', t.inv.rf, t.rfAtivo)}${L('Dólar', t.inv.dolar, t.dolar)}${L('Ações', t.inv.acoes, t.acoes)}${L('FIIs', t.inv.fiis, t.fiis)}${L('Cripto', t.inv.cripto, t.cripto)}${L('Life', t.inv.life, t.life)}
+      ${L('Renda fixa', t.inv.rf, t.rfAtivo)}${L('Dólar', t.inv.dolar, t.dolar)}${L('Ações', t.inv.acoes, t.acoes)}${L('FIIs', t.inv.fiis, t.fiis)}${L('Cripto', t.inv.cripto, t.cripto)}${L('Life', t.inv.life, t.life)}${t.conta ? L('Conta corrente', t.inv.conta, t.conta) : ''}
       <tr><td><b>Total</b></td><td><b>${num(t.investido)}</b></td><td><b>${num(t.total)}</b></td><td class="${cls(t.ganho)}"><b>${sinalPct(t.ganho / t.investido, 1)}</b></td></tr></tbody></table></div>
-      <p class="nota">Investido = valor aplicado na renda fixa, custo de ações, FIIs e cripto, dólar convertido pela cotação do momento (US$ ${num(d.dolar.saldoUsd, 0)} × ${brl(t.cot.v, 4)}) e aportes do Life.</p><button class="btn">Fechar</button></form>`;
+      <p class="nota">Investido = valor aplicado na renda fixa, custo de ações, FIIs e cripto, dólar convertido pela cotação do momento (US$ ${num(d.dolar.saldoUsd, 0)} × ${brl(t.cot.v, 4)}) e aportes do Life.${t.conta ? ' A conta corrente entra igual nos dois lados.' : ''}</p><button class="btn">Fechar</button></form>`;
     dlg.showModal(); return false;
   },
   verFechamento: (d, el) => verFechamento(d, el.dataset.ano) || false,
@@ -665,6 +686,8 @@ export const ACOES = {
   novoResgate: (d) => editarResgate(d, null) || false,
   editarResgate: (d, el) => editarResgate(d, d.resgates.find((p) => p.id === el.dataset.id)) || false,
   editarCripto: (d, el) => editarCripto(d, d.cripto.find((c) => c.id === el.dataset.id)) || false,
+  novaConta: (d) => editarConta(d, null) || false,
+  editarConta: (d, el) => editarConta(d, d.contas.find((c) => c.id === el.dataset.id)) || false,
   novaCripto: (d) => editarCripto(d, null) || false,
   novoRendFii: (d) => editarRendFii(d, null) || false,
   editarRendFii: (d, el) => editarRendFii(d, d.fiiRendimentos.find((r) => r.id === el.dataset.id)) || false,
