@@ -143,6 +143,18 @@ export function totais(d) {
   return { rfAtivo, rfAplicado, rfAtual, fiis, acoes, dolar, cripto, life, total, cot, investido, inv, ganho: total - investido };
 }
 
+// Deixa o código da ação sempre igual (sem espaços, maiúsculo, sem o F do fracionário).
+// Qualquer variação da Wiz (WIZS3 antigo, WIZC, WIZC3F...) vira WIZC3.
+export function normalizarTicker(t) {
+  const s = String(t ?? '').replace(/[^0-9A-Za-z]/g, '').toUpperCase().replace(/(\d)F$/, '$1');
+  return /^WIZ[A-Z]?\d{0,2}$/.test(s) ? 'WIZC3' : s;
+}
+export function normalizarTickers(d) {
+  if (!d) return d;
+  for (const l of ['acoes', 'proventos', 'resgates']) (d[l] || []).forEach((x) => { x.ticker = normalizarTicker(x.ticker); });
+  return d;
+}
+
 export function proventosDoAno(d, ano) {
   return d.proventos.filter((p) => +p.data.slice(0, 4) === ano).sort((a, b) => a.data < b.data ? -1 : 1);
 }

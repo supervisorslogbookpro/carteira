@@ -4,7 +4,7 @@ import * as DB from './db.js';
 import * as T from './telas.js';
 import { atualizar, horaCotacao } from './cotacoes.js';
 import { aviso } from './ui.js';
-import { brl, lerNumero, cotacaoDolar } from './calculos.js';
+import { brl, lerNumero, cotacaoDolar, normalizarTickers } from './calculos.js';
 
 let dados = null;
 const tela = document.getElementById('tela');
@@ -80,7 +80,7 @@ function importar() {
       if (erro) { aviso(erro); return; }
       if (dados && !confirm('Substituir todos os dados deste aparelho pelos do arquivo?')) return;
       obj.cotacoes = obj.cotacoes || {};
-      dados = obj;
+      dados = normalizarTickers(obj);
       await DB.salvar(dados);
       location.hash = '#total';
       render(false);
@@ -135,7 +135,7 @@ window.addEventListener('offline', statusRede);
 
 // ---------- início ----------
 (async () => {
-  try { dados = await DB.carregar(); } catch (e) { dados = null; }
+  try { dados = normalizarTickers(await DB.carregar()); } catch (e) { dados = null; }
   render(false);
   if (dados) atualizarCotacoes(false, false);
   setInterval(() => { if (dados && navigator.onLine && !document.hidden) atualizarCotacoes(false, false); }, 5 * 60 * 1000);

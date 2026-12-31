@@ -425,10 +425,10 @@ function abaProventos(d) {
   const mes = new Array(12).fill(0); lista.forEach((p) => { mes[+p.data.slice(5, 7) - 1] += C.valorProv(p); });
   const melhor = mes.indexOf(Math.max(...mes));
   const custo = d.acoes.reduce((a, x) => a + x.custoTotal, 0);
-  const por = {}; lista.forEach((p) => { const r = por[p.ticker] || (por[p.ticker] = { v: 0, n: 0, dy: 0, jcp: 0 }); r.v += C.valorProv(p); r.n++; r.dy += p.dy; r.jcp += p.jcp; });
+  const por = {}; lista.forEach((p) => { const r = por[p.ticker] || (por[p.ticker] = { v: 0, n: 0, dy: 0, jcp: 0, meses: new Set() }); r.meses.add(C.MESES[+p.data.slice(5, 7) - 1].slice(0, 3)); r.v += C.valorProv(p); r.n++; r.dy += p.dy; r.jcp += p.jcp; });
   const max = Math.max(1, ...Object.values(por).map((r) => r.v));
   const ranking = Object.entries(por).sort((a, b) => b[1].v - a[1].v).map(([k, r]) =>
-    `<div style="display:flex;flex-direction:column;gap:5px;padding:8px 0;border-top:1px solid var(--linha)"><div class="cab"><b>${esc(k)}</b><b class="num">${brl(r.v)}</b></div><div style="height:6px;background:var(--bg);border-radius:3px"><div style="width:${(r.v / max * 100).toFixed(1)}%;height:6px;background:var(--blue);border-radius:3px"></div></div><small class="mu num">${r.n} ${r.n > 1 ? 'pagamentos' : 'pagamento'} · ${pct(r.v / total, 1)} do ano</small></div>`).join('');
+    `<div style="display:flex;flex-direction:column;gap:5px;padding:8px 0;border-top:1px solid var(--linha)"><div class="cab"><b>${esc(k)}</b><b class="num">${brl(r.v)}</b></div><div style="height:6px;background:var(--bg);border-radius:3px"><div style="width:${(r.v / max * 100).toFixed(1)}%;height:6px;background:var(--blue);border-radius:3px"></div></div><small class="mu num">${r.n} ${r.n > 1 ? 'pagamentos' : 'pagamento'} (${[...r.meses].join(', ')}) · ${pct(r.v / total, 1)} do ano</small></div>`).join('');
   const grupos = C.MESES.map((nome, i) => {
     const its = lista.filter((p) => +p.data.slice(5, 7) - 1 === i);
     if (!its.length) return '';
@@ -514,7 +514,7 @@ function editarAtivo(d, lista, a) {
   ], async (v) => {
     const qtd = C.lerNumero(v.qtd), custo = C.lerNumero(v.custoTotal);
     if (!v.ticker || !(qtd >= 0) || !(custo >= 0)) return 'Preencha ticker, quantidade e custo.';
-    Object.assign(a, { ticker: v.ticker.trim().toUpperCase(), nome: v.nome, setor: v.setor, qtd, custoTotal: custo, precoPdf: C.lerNumero(v.precoPdf) || 0 });
+    Object.assign(a, { ticker: lista === 'acoes' ? C.normalizarTicker(v.ticker) : v.ticker.trim().toUpperCase(), nome: v.nome, setor: v.setor, qtd, custoTotal: custo, precoPdf: C.lerNumero(v.precoPdf) || 0 });
     if (novo) d[lista].push(a);
     await salvarRender('Ativo salvo.');
   }, { botaoApagar: novo ? null : async () => { d[lista] = d[lista].filter((x) => x.id !== a.id); await salvarRender('Ativo apagado.'); } });
